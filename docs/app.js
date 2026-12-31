@@ -80,7 +80,8 @@ async function start(carry) {
     kmh: null, limitAt: 0, lastResult: performance.now(), busy: false, frameMs: 0, notes: {} };
   try {
     say('SignSense started'); // must come from the tap, or browsers keep speech muted
-    document.documentElement.requestFullscreen?.().catch(() => {});
+    const shared = innerWidth * innerHeight < screen.width * screen.height * 0.65; // split screen: leave the other app alone
+    if (!shared) document.documentElement.requestFullscreen?.().catch(() => {});
     r.stream = await openCamera();
     run = r;
     $('video').srcObject = r.stream;

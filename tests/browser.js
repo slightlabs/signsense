@@ -52,6 +52,35 @@ const scenarios = {
     await ev(`document.getElementById('unlinkKey').click()`); s = await seen();
     assert.match(s[0], /not linked/); assert.deepEqual(s.slice(2), ['google', '']);
   },
+  async map({ ev, gps, cdp, shot }) {
+    // Real map tiles and route. Set SHOTS=<folder> to keep pictures.
+    const trip = await ev(`import('./directions.js').then(d=>d.findRoute({lat:-41.2790,lon:174.7803},{lat:-41.3272,lon:174.8076}))`);
+    const g = new Guide(trip, {}), at = m => { const i = Math.max(1, g.pts.findIndex(p => p.d >= m)), a = g.pts[i - 1], b = g.pts[i], t = b.d > a.d ? (m - a.d) / (b.d - a.d) : 0; return { lat: a.lat + t * (b.lat - a.lat), lon: a.lon + t * (b.lon - a.lon) }; };
+    const seen = () => ev(`({split:document.getElementById('drive').classList.contains('split'),note:document.getElementById('mapNote').textContent,canvas:!!document.querySelector('#map canvas'),me:!!document.querySelector('#map .me'),credit:document.querySelector('#map .maplibregl-ctrl-attrib')?.innerText||'',status:document.getElementById('status').textContent,limit:document.querySelector('#limit b').textContent})`);
+    const start = g.turns[0].at - 150; await gps(at(start), 0);
+    await ev(`(()=>{const d=document.getElementById('directions');d.value='signsense';d.dispatchEvent(new Event('change'));document.getElementById('destination').value='Wellington Airport';document.getElementById('go').click()})()`);
+    await sleep(3500); await ev(`document.querySelector('#places button').click()`); await sleep(3000);
+    for (let i = 1; i <= 7; i++) { await gps(at(start + i * 11), 11); await sleep(1000); }
+    let s = await seen();
+    assert.equal(s.split, true); assert.ok(s.canvas && s.me, 'map and position arrow drawn'); assert.equal(s.note, '', 'map loaded');
+    assert.match(s.credit, /Stadia Maps.*OpenStreetMap/s); assert.match(s.status, /Watching/); assert.equal(s.limit, '50', 'signs still read beside the map');
+    await shot('map_side');
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 400, height: 820, deviceScaleFactor: 2, mobile: true });
+    for (let i = 8; i <= 10; i++) { await gps(at(start + i * 11), 11); await sleep(1000); }
+    await shot('map_upright');
+    await ev(`document.getElementById('mapToggle').click()`); await sleep(400);
+    s = await seen(); assert.equal(s.split, false); assert.equal(s.canvas, false, 'map removed when hidden');
+    await ev(`document.getElementById('mapToggle').click()`); await sleep(400); await gps(at(start + 121), 11); await sleep(3500);
+    s = await seen(); assert.ok(s.split && s.canvas && s.note === '', 'map comes back');
+    // No signal when the map opens: say so, then try again by itself.
+    await cdp('Network.enable'); await cdp('Network.setCacheDisabled', { cacheDisabled: true }); await cdp('Network.setBlockedURLs', { urls: ['*tiles.stadiamaps.com*'] });
+    for (let i = 0; i < 2; i++) { await ev(`document.getElementById('mapToggle').click()`); await sleep(400); }
+    await gps(at(start + 132), 11); await sleep(2000);
+    assert.match((await seen()).note, /Check your signal/);
+    await cdp('Network.setBlockedURLs', { urls: [] }); await sleep(7000);
+    for (let i = 13; i < 18; i++) { await gps(at(start + i * 11), 11); await sleep(1000); }
+    s = await seen(); assert.ok(s.canvas && s.note === '', `map recovers: ${JSON.stringify(s)}`);
+  },
   async directions({ ev, st, gps }) {
     const trip = await ev(`import('./directions.js').then(d=>d.findRoute({lat:-41.2790,lon:174.7803},{lat:-41.3272,lon:174.8076}))`);
     const g = new Guide(trip, {}), at = m => { const i = Math.max(1, g.pts.findIndex(p => p.d >= m)), a = g.pts[i - 1], b = g.pts[i], t = b.d > a.d ? (m - a.d) / (b.d - a.d) : 0; return { lat: a.lat + t * (b.lat - a.lat), lon: a.lon + t * (b.lon - a.lon) }; };
@@ -75,7 +104,7 @@ async function run(name, port) {
   const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '-d', path.join(root, 'docs')], { stdio: 'ignore' });
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'signsense-')), debug = port + 100;
   const chrome = spawn('google-chrome', ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`, '--use-fake-device-for-media-stream',
-    '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${film}`, '--window-size=900,420', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+    '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${film}`, '--window-size=900,420', '--no-first-run', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
   const problems = [];
   try {
     let page; for (let i = 0; i < 60 && !page; i++) { await sleep(250); page = await fetch(`http://127.0.0.1:${debug}/json`).then(r => r.json()).then(l => l.find(x => x.type === 'page')).catch(() => null); }
@@ -87,12 +116,13 @@ async function run(name, port) {
     const gps = (p, speed) => cdp('Emulation.setGeolocationOverride', { latitude: p.lat, longitude: p.lon, accuracy: 6, speed, heading: 200 });
     const hide = h => ev(`Object.defineProperty(document,'hidden',{configurable:true,get:()=>${h}});document.dispatchEvent(new Event('visibilitychange'))`);
     const st = async () => JSON.parse(await ev(`JSON.stringify({driving:!document.getElementById('drive').hidden,limit:document.querySelector('#limit b').textContent,status:document.getElementById('status').textContent,turn:document.getElementById('turn').innerText})`));
+    const shot = async f => process.env.SHOTS && fs.writeFileSync(path.join(process.env.SHOTS, `${f}.png`), Buffer.from((await cdp('Page.captureScreenshot')).result.data, 'base64'));
     await cdp('Runtime.enable'); await cdp('Page.enable');
     await cdp('Browser.grantPermissions', { permissions: ['geolocation', 'videoCapture', 'wakeLockScreen'] });
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'window.said=[];speechSynthesis.speak=u=>said.push(u.text);' });
     await gps({ lat: -41.3, lon: 174.8 }, 18);
-    const beat = name === 'directions' ? 0 : setInterval(() => gps({ lat: -41.3 + Math.random() * 1e-4, lon: 174.8 }, 18), 500);
-    try { await cdp('Page.navigate', { url: `http://localhost:${port}/` }); await sleep(1500); await scenarios[name]({ ev, st, hide, cdp, gps, server }); } finally { clearInterval(beat); }
+    const beat = ['directions', 'map'].includes(name) ? 0 : setInterval(() => gps({ lat: -41.3 + Math.random() * 1e-4, lon: 174.8 }, 18), 500);
+    try { await cdp('Page.navigate', { url: `http://localhost:${port}/` }); await sleep(1500); await scenarios[name]({ ev, st, hide, cdp, gps, server, shot }); } finally { clearInterval(beat); }
     assert.deepEqual(problems, []);
     console.log(`pass  ${name}`);
   } catch (e) { process.exitCode = 1; console.log(`FAIL  ${name}: ${e.message}`, problems); } finally {

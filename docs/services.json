@@ -1,5 +1,6 @@
 {
   "search": "https://api.stadiamaps.com/geocoding/v1/search",
   "route": "https://api.stadiamaps.com/route/v1",
-  "country": "NZ"
+  "country": "NZ",
+  "map": "https://tiles.stadiamaps.com/styles/alidade_smooth_dark.json"
 }

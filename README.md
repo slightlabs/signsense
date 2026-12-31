@@ -44,6 +44,6 @@ Photos are kept outside this repository, in `~/signsense-data` (set `SIGNSENSE_D
 
 ## Directions
 
-Turns over the camera view use OpenStreetMap data through [Stadia Maps](https://stadiamaps.com/) (`docs/services.json`).
+The moving map (drawn by [MapLibre](https://maplibre.org/), in `docs/vendor/`) and the turns use OpenStreetMap data through [Stadia Maps](https://stadiamaps.com/) (`docs/services.json`).
 It works on `localhost` as is. On a public site, either each driver links their own API key under Settings (kept only in their
 browser), or the owner registers the domain: Stadia Maps account > Manage Properties > add the domain. The free plan does not allow commercial use. No live traffic is included.

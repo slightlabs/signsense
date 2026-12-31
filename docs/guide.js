@@ -93,6 +93,11 @@ export class Guide {
     }
     return out;
   }
+  /** Position and direction on the route, for the map. */
+  here() {
+    const p = this.#at(this.along), v = this.#flat(this.#at(this.along + 10), p);
+    return { lat: p.lat, lon: p.lon, heading: v.x || v.y ? (Math.atan2(v.x, v.y) / RAD + 360) % 360 : null };
+  }
   /** Overall change of direction at a turn in degrees: -90 is left, 90 right. A roundabout counts up to its exit. */
   angle(turn) {
     const i = this.turns.indexOf(turn), exit = this.turns[i + 1];

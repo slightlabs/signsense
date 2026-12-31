@@ -14,14 +14,14 @@
   <h1>SignSense</h1>
   <p>Records the road and speaks up for stop, give way, no entry and speed limit signs.</p>
   <ol>
-    <li>Enter where you are going and press Navigate. Google Maps can show on the car screen through Android Auto; SignSense shows turns over the camera view.</li>
+    <li>Enter where you are going and press Navigate. Google Maps can show on the car screen through Android Auto; SignSense shows a moving map and turns beside the camera view.</li>
     <li>If you used Google Maps, switch back to this page. The camera and sign warnings start by themselves.</li>
     <li>Mount the phone sideways with a clear view of the road, and keep this page open.</li>
   </ol>
   <form id="navForm">
     <label for="destination">Where to?</label>
     <input id="destination" type="text" placeholder="Address or place" autocomplete="off" enterkeyhint="go">
-    <label>Directions in <select id="directions"><option value="google">Google Maps</option><option value="signsense">SignSense (camera view)</option></select></label>
+    <label>Directions in <select id="directions"><option value="google">Google Maps</option><option value="signsense">SignSense (map and camera)</option></select></label>
     <div class="row">
       <button class="primary" id="go">Navigate</button>
       <button type="button" id="goHome">Home</button>
@@ -48,16 +48,18 @@
       <button type="button" id="unlinkKey">Remove key</button>
       <p id="linkMessage" role="status"></p>
     </div>
+    <label>Show the map while driving <input id="showMap" type="checkbox"></label>
     <label>Draw the turn on the road (experimental) <input id="arrow" type="checkbox"></label>
     <label>Horizon in the camera view <input id="horizon" type="range" min="30" max="70"></label>
     <label>Record video <input id="record" type="checkbox"></label>
     <label>Record sound in the car <input id="audio" type="checkbox"></label>
   </details>
   <p class="note">This is a driver aid. It misses signs and can misread them, so always follow the signs you see. Recordings stay on this phone. When you press Navigate, Home or Work, the destination goes to Google Maps, or for SignSense directions, the destination and your location go to Stadia Maps.</p>
-  <p class="note">Directions © <a href="https://stadiamaps.com/" target="_blank" rel="noopener">Stadia Maps</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map error</a></p>
+  <p class="note">Directions © <a href="https://stadiamaps.com/" target="_blank" rel="noopener">Stadia Maps</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. The map asks Stadia Maps for the area around you while you drive. <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map error</a></p>
 </section>
 
 <main id="drive" hidden>
+  <div id="map"><span id="mapNote">Waiting for GPS…</span></div>
   <video id="video" playsinline muted></video>
   <canvas id="overlay"></canvas>
   <div id="limit" class="empty" role="button" tabindex="0" aria-label="Speed limit, tap to clear"><b>–</b></div>
@@ -66,6 +68,7 @@
   <div id="alert" role="status"></div>
   <div id="status"></div>
   <nav>
+    <button id="mapToggle">Map</button>
     <button id="keep">Keep clip</button>
     <button id="stop">Stop</button>
   </nav>

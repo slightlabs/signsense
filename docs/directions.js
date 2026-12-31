@@ -16,7 +16,7 @@ export async function linkKey(key) {
   localStorage.stadiaKey = key;
 }
 
-const config = async () => services ??= await (await fetch('services.json')).json();
+export const config = async () => services ??= await (await fetch('services.json')).json();
 
 async function ask(url, options, hasKey = !!linkedKey()) {
   let r;

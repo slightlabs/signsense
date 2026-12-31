@@ -21,13 +21,14 @@ input[type=text], input[type=password] { flex: 1; min-width: 0; max-width: 20rem
 .row { display: flex; flex-wrap: wrap; gap: .6rem; }
 input[type=checkbox] { width: 24px; height: 24px; }
 
-#drive { position: fixed; inset: 0; z-index: 1; background: #000; overflow: hidden; }
-#video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#limit { position: absolute; top: 16px; left: max(16px, env(safe-area-inset-left)); width: 124px; height: 124px;
+/* --cl and --ct: where the camera view starts when the map takes the left (or, upright, the top) part */
+#drive { --cl: 0px; --ct: 0px; position: fixed; inset: 0; z-index: 1; background: #000; overflow: hidden; }
+#video, #overlay { position: absolute; left: var(--cl); top: var(--ct); width: calc(100% - var(--cl)); height: calc(100% - var(--ct)); object-fit: cover; }
+#limit { position: absolute; top: calc(var(--ct) + 16px); left: calc(var(--cl) + max(16px, env(safe-area-inset-left))); width: 124px; height: 124px;
   border-radius: 50%; border: 20px solid var(--red); background: #fff; color: #000; display: grid; place-items: center; }
 #limit b { font-size: 46px; line-height: 1; letter-spacing: -2px; }
 #limit.empty { border-color: #66717b; opacity: .6; } #limit.old { opacity: .55; }
-#speed { position: absolute; top: 16px; right: max(16px, env(safe-area-inset-right)); padding: 10px 18px; border-radius: 14px;
+#speed { position: absolute; top: calc(var(--ct) + 16px); right: max(16px, env(safe-area-inset-right)); padding: 10px 18px; border-radius: 14px;
   background: #000b; text-align: center; }
 #speed b { display: block; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; }
 #speed.over { background: var(--red); }
@@ -38,10 +39,10 @@ input[type=checkbox] { width: 24px; height: 24px; }
 #places { list-style: none; padding: 0; margin: .5rem 0 0; } #places button { width: 100%; text-align: left; font-weight: 400; }
 select { min-height: 44px; font: inherit; padding: .4rem; border-radius: 6px; border: 1px solid #46535f; background: var(--bg); color: var(--text); }
 input[type=range] { flex: 1; max-width: 14rem; } a { color: var(--accent); }
-#alert { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); padding: 12px 28px; border-radius: 14px;
+#alert { position: absolute; left: calc(50% + var(--cl) / 2); bottom: 96px; transform: translateX(-50%); padding: 12px 28px; border-radius: 14px;
   background: var(--accent); color: #14181c; font-size: 34px; font-weight: 700; text-align: center; opacity: 0; transition: opacity .2s; }
 #alert.on { opacity: 1; }
-#status { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: 20px; max-width: 45%; padding: 6px 12px; border-radius: 8px; background: #000b; font-size: 15px; }
+#status { position: absolute; left: calc(var(--cl) + max(16px, env(safe-area-inset-left))); bottom: 20px; max-width: 40%; padding: 6px 12px; border-radius: 8px; background: #000b; font-size: 15px; }
 #status.bad { background: var(--red); font-weight: 700; font-size: 20px; }
 nav { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; display: flex; gap: 12px; }
 #clips { list-style: none; padding: 0; }
@@ -52,11 +53,35 @@ dialog video { display: block; max-width: 100%; max-height: 70vh; margin-bottom:
 @media (prefers-reduced-motion: reduce) { #alert { transition: none; } }
 /* Half a phone screen, next to Google Maps, or a phone held upright */
 @media (max-width: 640px) {
-  #limit { top: 10px; left: 10px; width: 88px; height: 88px; border-width: 14px; } #limit b { font-size: 33px; }
-  #speed { top: 10px; right: 10px; padding: 8px 14px; } #speed b { font-size: 44px; }
+  #limit { top: calc(var(--ct) + 10px); left: calc(var(--cl) + 10px); width: 88px; height: 88px; border-width: 14px; } #limit b { font-size: 33px; }
+  #speed { top: calc(var(--ct) + 10px); right: 10px; padding: 8px 14px; } #speed b { font-size: 44px; }
   #turn { top: 108px; width: max-content; max-width: calc(100% - 20px); padding: 6px 14px; gap: 10px; }
   #turnIcon { font-size: 38px; } #turnDistance { font-size: 24px; } #turnText { font-size: 15px; }
   #alert { bottom: 106px; width: max-content; max-width: calc(100% - 20px); padding: 8px 18px; font-size: 24px; }
-  #status { left: 10px; bottom: 66px; max-width: calc(100% - 20px); font-size: 13px; } #status.bad { font-size: 16px; }
+  #status { left: calc(var(--cl) + 10px); bottom: 66px; max-width: calc(100% - 20px); font-size: 13px; } #status.bad { font-size: 16px; }
   nav { right: 10px; bottom: 10px; }
 }
+
+/* Map beside the camera view */
+#map { display: none; position: absolute; left: 0; top: 0; background: #1b2229; }
+#mapNote { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; text-align: center; color: var(--dim); }
+.me { width: 40px; height: 40px; }
+#map .maplibregl-ctrl-attrib { font-size: 10px; background: #0009; color: #ddd; } #map .maplibregl-ctrl-attrib a { color: #ddd; }
+#drive.split #map { display: block; }
+@media (orientation: landscape) {
+  #drive.split { --cl: 48%; } #drive.split #map { width: 48%; height: 100%; }
+  #drive.split #video, #drive.split #overlay { width: 52%; }
+  #drive.split #turn { top: 10px; left: 24%; max-width: calc(48% - 20px); width: max-content; padding: 8px 14px; gap: 10px; }
+  #drive.split #turnIcon { font-size: 42px; } #drive.split #turnDistance { font-size: 26px; } #drive.split #turnText { font-size: 16px; }
+  #drive.split #alert { left: 74%; bottom: 112px; max-width: 48%; width: max-content; font-size: 26px; padding: 8px 18px; }
+  #drive.split #limit { width: 96px; height: 96px; border-width: 15px; } #drive.split #limit b { font-size: 36px; }
+  #drive.split #speed b { font-size: 48px; }
+  #drive.split #status { left: calc(48% + 12px); bottom: 70px; max-width: calc(52% - 24px); font-size: 13px; }
+}
+@media (orientation: portrait) {
+  #drive.split { --ct: 50%; } #drive.split #map { width: 100%; height: 50%; }
+  #drive.split #turn { top: 10px; }
+}
+/* Too small for both, such as half a screen beside another app: camera only */
+@media (max-width: 640px) and (max-height: 480px) { #drive.split { --cl: 0px; --ct: 0px; } #drive.split #map { display: none; }
+  #drive.split #video, #drive.split #overlay { width: 100%; } }

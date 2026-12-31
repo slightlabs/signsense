@@ -2,7 +2,8 @@ import { SignTracker, SpeedMonitor, isLimit } from './tracker.js';
 import { ClipRecorder, listClips, getVideo, deleteClip, setKept } from './clips.js';
 import { mapsUrl } from './nav.js';
 import { Guide, project, shownDistance } from './guide.js';
-import { findPlaces, findRoute, linkedKey, linkKey, unlinkKey } from './directions.js';
+import { findPlaces, findRoute, config, linkedKey, linkKey, unlinkKey } from './directions.js';
+import { RouteMap } from './map.js';
 
 const $ = id => document.getElementById(id);
 const LABEL = { stop: 'Stop sign', giveway: 'Give way', noentry: 'No entry' };
@@ -10,7 +11,7 @@ const SPOKEN = { stop: 'Stop sign ahead', giveway: 'Give way ahead', noentry: 'W
 const LIMIT_OLD_MS = 10 * 60000;
 
 // ---- settings ----
-const defaults = { tolerance: 4, storage: 2, record: true, audio: false, home: '', work: '', directions: 'google', arrow: true, horizon: 50 };
+const defaults = { tolerance: 4, storage: 2, record: true, audio: false, home: '', work: '', directions: 'google', arrow: true, horizon: 50, showMap: true };
 let saved = {};
 try { saved = JSON.parse(localStorage.settings || '{}'); } catch { /* ignore a damaged value */ }
 const settings = { ...defaults, ...saved };
@@ -130,6 +131,7 @@ async function start(carry) {
     navigator.storage?.persist?.();
     r.pump = setInterval(sendFrame, 60);
     r.watch = setInterval(tick, 500);
+    updateMap();
     setLimit(carry?.limit ?? null);
     if (carry) r.limitAt = carry.limitAt;
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) r.notes.voice = 'Tap the screen to turn on voice';
@@ -157,6 +159,7 @@ async function stop() {
   clearInterval(r.pump); clearInterval(r.watch);
   if (r.geo !== undefined) navigator.geolocation.clearWatch(r.geo);
   r.worker?.terminate();
+  closeMap();
   await r.recorder?.stop().catch(() => {});
   r.stream?.getTracks().forEach(t => t.stop());
   r.lock?.release().catch(() => {});
@@ -303,20 +306,51 @@ function showTurn() {
   $('turnText').textContent = run.rerouting ? 'Finding a new way' : n.text;
 }
 
+// ---- map ----
+let routeMap = null, mapOpening = false;
+function closeMap() { routeMap?.close(); routeMap = null; }
+/** Shows the map when there is something to show, and moves it to a new GPS position if given. */
+async function updateMap(c) {
+  const r = run, on = !!r && settings.showMap && !!(guide || linkedKey());
+  $('drive').classList.toggle('split', on);
+  $('mapToggle').hidden = !r || !(guide || linkedKey());
+  if (!on) { closeMap(); if (r) delete r.notes.map; return; }
+  if (c) r.coords = c;
+  if (!routeMap) {
+    if (mapOpening) return;
+    mapOpening = true;
+    const style = await config().then(s => s.map, () => null);
+    mapOpening = false;
+    if (run !== r || !style || !settings.showMap) return;
+    $('mapNote').textContent = r.coords ? 'Loading map…' : 'Waiting for GPS…';
+    routeMap = new RouteMap($('map'), style, problem => {
+      if (problem) { r.notes.map = problem; $('mapNote').textContent = problem; } else { delete r.notes.map; $('mapNote').textContent = ''; }
+    });
+  }
+  const line = guide?.pts || null;
+  if (routeMap.route !== line) routeMap.setRoute(line);
+  const at = r.coords;
+  if (!at) return;
+  const onRoute = guide && !guide.offCount && guide.here();
+  routeMap.moveTo({ ...(onRoute || { lat: at.latitude, lon: at.longitude, heading: at.speed > 1.5 ? at.heading : null }),
+    kmh: r.kmh, turnIn: guide?.next()?.distance ?? null });
+}
+
 async function followRoute(c) {
   const r = run;
   r.accuracy = c.accuracy;
-  if (!guide) return;
+  if (!guide) return updateMap(c);
   const { say: words, offRoute } = guide.update({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy, speed: c.speed });
   if (words) sayTurn(words);
   if (guide.arrived) { showAlert('You have arrived'); guide = null; }
   showTurn();
+  updateMap(c);
   if (!offRoute || r.rerouting || performance.now() < (r.rerouteAfter || 0)) return;
   r.rerouting = true;
   const old = guide;
   try {
     const trip = await findRoute({ lat: c.latitude, lon: c.longitude, heading: c.speed > 3 ? c.heading : null }, old.destination);
-    if (run === r && guide === old) { guide = new Guide(trip, old.destination); sayTurn(`New route. ${guide.first}`); delete r.notes.route; }
+    if (run === r && guide === old) { guide = new Guide(trip, old.destination); sayTurn(`New route. ${guide.first}`); updateMap(); delete r.notes.route; }
   } catch (e) { r.notes.route = e.message; }
   r.rerouting = false;
   r.rerouteAfter = performance.now() + 20000; // go easy on the service
@@ -437,6 +471,11 @@ async function download(c) {
 
 $('start').onclick = () => start();
 $('stop').onclick = () => { guide = null; stop(); };
+$('mapToggle').onclick = () => {
+  $('showMap').checked = !settings.showMap;
+  $('showMap').dispatchEvent(new Event('change'));
+  updateMap();
+};
 $('keep').onclick = () => run?.recorder?.keepCurrent().then(() => showAlert('Clip kept'), e => showAlert(e.message));
 $('limit').onclick = () => setLimit(null);
 $('player').querySelector('button').onclick = () => $('player').close();

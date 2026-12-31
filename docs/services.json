@@ -1,0 +1,5 @@
+{
+  "search": "https://api.stadiamaps.com/geocoding/v1/search",
+  "route": "https://api.stadiamaps.com/route/v1",
+  "country": "NZ"
+}

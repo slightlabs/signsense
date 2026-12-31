@@ -1,6 +1,6 @@
 // Network first, so updates arrive; cached copy when there is no signal.
-const CACHE = 'signsense-1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'tracker.js', 'clips.js', 'nav.js', 'worker.js', 'detector.js',
+const CACHE = 'signsense-2';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'tracker.js', 'clips.js', 'nav.js', 'guide.js', 'directions.js', 'services.json', 'worker.js', 'detector.js',
   'model.json', 'model.bin', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));

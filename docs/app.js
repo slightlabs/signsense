@@ -1,6 +1,8 @@
 import { SignTracker, SpeedMonitor, isLimit } from './tracker.js';
 import { ClipRecorder, listClips, getVideo, deleteClip, setKept } from './clips.js';
 import { mapsUrl } from './nav.js';
+import { Guide, project, shownDistance } from './guide.js';
+import { findPlaces, findRoute } from './directions.js';
 
 const $ = id => document.getElementById(id);
 const LABEL = { stop: 'Stop sign', giveway: 'Give way', noentry: 'No entry' };
@@ -8,7 +10,7 @@ const SPOKEN = { stop: 'Stop sign ahead', giveway: 'Give way ahead', noentry: 'W
 const LIMIT_OLD_MS = 10 * 60000;
 
 // ---- settings ----
-const defaults = { tolerance: 4, storage: 2, record: true, audio: false, home: '', work: '' };
+const defaults = { tolerance: 4, storage: 2, record: true, audio: false, home: '', work: '', directions: 'google', arrow: true, horizon: 50 };
 let saved = {};
 try { saved = JSON.parse(localStorage.settings || '{}'); } catch { /* ignore a damaged value */ }
 const settings = { ...defaults, ...saved };
@@ -17,7 +19,7 @@ for (const key of Object.keys(defaults)) {
   el[box ? 'checked' : 'value'] = settings[key];
   el.addEventListener('change', () => {
     if (box) settings[key] = el.checked;
-    else if (el.type === 'text') settings[key] = el.value.trim();
+    else if (el.type === 'text' || el.type === 'select-one') settings[key] = el.value.trim();
     else if (el.checkValidity() && el.value !== '') settings[key] = Number(el.value);
     else el.value = settings[key];
     localStorage.settings = JSON.stringify(settings);
@@ -27,10 +29,18 @@ for (const key of Object.keys(defaults)) {
 // ---- speech ----
 function say(text, urgent = false) {
   if (!('speechSynthesis' in window)) return;
+  const cut = urgent && turnSpeech;
   if (urgent) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'en-NZ';
   speechSynthesis.speak(u);
+  if (cut) sayTurn(cut); // an urgent sign may interrupt a direction, not swallow it
+}
+let turnSpeech = null; // a direction probably still being spoken
+function sayTurn(text) {
+  turnSpeech = text;
+  say(text);
+  setTimeout(() => { if (turnSpeech === text) turnSpeech = null; }, 1500 + text.length * 70);
 }
 let alertTimer;
 function showAlert(text) {
@@ -42,6 +52,7 @@ function showAlert(text) {
 
 // ---- drive session ----
 let run = null; // everything belonging to the current drive
+let guide = null; // directions being followed; survives a camera restart
 let busy = false; // starting or stopping right now
 
 async function openCamera() {
@@ -149,7 +160,7 @@ function onWorker({ data }) {
   delete r.notes.detector;
   r.lastResult = performance.now();
   r.frameMs = data.ms;
-  drawBoxes(data.hits);
+  draw(data.hits);
   for (const cls of r.tracker.update(data.hits, data.at)) announce(cls);
   // A repeat of the current limit is not announced again but does refresh its age.
   if (r.speed.limit !== null && data.hits.some(h => h.cls === String(r.speed.limit))) r.limitAt = performance.now();
@@ -177,6 +188,7 @@ function onPosition({ coords }) {
   delete r.notes.gps;
   r.kmh = coords.speed === null ? null : coords.speed * 3.6;
   r.kmhAt = performance.now();
+  followRoute(coords);
 }
 
 function tick() {
@@ -192,6 +204,7 @@ function tick() {
   if (!old && r.speed.update(r.kmh, now)) { say(`Slow down. The limit is ${r.speed.limit}`, true); showAlert('Over the limit'); }
   if (!r.notes.detector && now - r.lastResult > 4000) r.notes.stalled = 'Sign detection is not running';
   else delete r.notes.stalled;
+  showTurn();
   const v = $('video');
   if (v.videoWidth && v.videoWidth < v.videoHeight) r.notes.turn = 'Turn the phone sideways'; else delete r.notes.turn;
   const notes = Object.values(r.notes), bad = r.notes.detector || r.notes.stalled || r.notes.camera || r.notes.rec;
@@ -200,17 +213,80 @@ function tick() {
   $('status').classList.toggle('bad', !!bad);
 }
 
-function drawBoxes(hits) {
+function draw(hits) {
   const c = $('overlay'), v = $('video'), d = devicePixelRatio;
   c.width = c.clientWidth * d; c.height = c.clientHeight * d;
   const s = Math.max(c.width / v.videoWidth, c.height / v.videoHeight); // matches object-fit: cover
   const ox = (c.width - v.videoWidth * s) / 2, oy = (c.height - v.videoHeight * s) / 2;
   const g = c.getContext('2d');
+  if (guide && settings.arrow) drawTurn(g, v, s, ox, oy);
   g.lineWidth = 4 * d; g.strokeStyle = g.fillStyle = '#ffd23f'; g.font = `700 ${20 * d}px system-ui`;
   for (const h of hits) {
     g.strokeRect(ox + h.x * s, oy + h.y * s, h.w * s, h.h * s);
     g.fillText(LABEL[h.cls] || h.cls, ox + h.x * s, oy + h.y * s - 8 * d);
   }
+}
+
+// ---- directions over the camera view ----
+/** Metres the car has probably moved since the last GPS fix. */
+const movedSince = r => r.kmh ? r.kmh / 3.6 * Math.min(2, (performance.now() - r.kmhAt) / 1000) : 0;
+
+function drawTurn(g, v, s, ox, oy) {
+  const c = g.canvas, r = run, extra = movedSince(r), n = guide.next(extra);
+  // Only close to a turn, and only with a good GPS fix: a wrong arrow is worse than none.
+  if (guide.offCount || guide.arrived || !n || n.icon === '⚑' || n.distance > 120 || !(r.accuracy <= 15)) return;
+  const view = { width: v.videoWidth, height: v.videoHeight, horizon: settings.horizon / 100 };
+  const place = p => { const q = project(p, view); return [ox + q.x * s, oy + q.y * s, q.scale * s]; };
+  // A path on the road up to the junction...
+  const path = guide.ahead(extra, 6, n.distance).filter(p => p.z > 5);
+  if (path.length > 2) {
+    g.beginPath();
+    for (const p of path) g.lineTo(...place({ x: p.x + 0.9, z: p.z }).slice(0, 2));
+    for (const p of path.reverse()) g.lineTo(...place({ x: p.x - 0.9, z: p.z }).slice(0, 2));
+    g.closePath();
+    g.fillStyle = 'rgba(40, 200, 130, .55)'; g.fill();
+  }
+  // ...and an upright arrow standing at it, never too small to read.
+  const at = guide.ahead(extra, Math.max(8, n.distance), Math.max(8, n.distance) + 1)[0];
+  if (!at || at.z < 5) return;
+  const [x, ground, metre] = place(at), size = Math.min(c.height * 0.22, Math.max(34 * devicePixelRatio, metre * 1.6));
+  g.save();
+  g.translate(Math.max(size * 1.2, Math.min(c.width - size * 1.2, x)), ground - size * 1.3);
+  g.beginPath(); g.arc(0, 0, size, 0, 7); g.fillStyle = '#0b5d3b'; g.fill();
+  g.lineWidth = size * 0.09; g.strokeStyle = '#fff'; g.stroke();
+  g.rotate(guide.angle(n.turn) * Math.PI / 180);
+  g.beginPath();
+  for (const [a, b] of [[0, -.72], [.5, -.12], [.18, -.12], [.18, .66], [-.18, .66], [-.18, -.12], [-.5, -.12]]) g.lineTo(a * size, b * size);
+  g.closePath(); g.fillStyle = '#fff'; g.fill();
+  g.restore();
+}
+
+function showTurn() {
+  const n = guide && !guide.arrived && guide.next(movedSince(run));
+  $('turn').hidden = !n;
+  if (!n) return;
+  $('turnIcon').textContent = run.rerouting ? '…' : n.icon;
+  $('turnDistance').textContent = run.rerouting ? 'New route' : shownDistance(n.distance);
+  $('turnText').textContent = run.rerouting ? 'Finding a new way' : n.text;
+}
+
+async function followRoute(c) {
+  const r = run;
+  r.accuracy = c.accuracy;
+  if (!guide) return;
+  const { say: words, offRoute } = guide.update({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy, speed: c.speed });
+  if (words) sayTurn(words);
+  if (guide.arrived) { showAlert('You have arrived'); guide = null; }
+  showTurn();
+  if (!offRoute || r.rerouting || performance.now() < (r.rerouteAfter || 0)) return;
+  r.rerouting = true;
+  const old = guide;
+  try {
+    const trip = await findRoute({ lat: c.latitude, lon: c.longitude, heading: c.speed > 3 ? c.heading : null }, old.destination);
+    if (run === r && guide === old) { guide = new Guide(trip, old.destination); sayTurn(`New route. ${guide.first}`); delete r.notes.route; }
+  } catch (e) { r.notes.route = e.message; }
+  r.rerouting = false;
+  r.rerouteAfter = performance.now() + 20000; // go easy on the service
 }
 
 // ---- page visibility: phones stop the camera when the page is hidden ----
@@ -237,8 +313,43 @@ document.addEventListener('pointerdown', () => {
 // Remember that a drive is starting, so watching begins on return, even if the phone closed this page meanwhile.
 const PENDING_MS = 15 * 60000;
 function navigate(place) {
+  if (settings.directions === 'signsense') return choosePlace(place);
   sessionStorage.startOnReturn = Date.now();
   window.open(mapsUrl(place), '_blank', 'noopener');
+}
+const position = () => new Promise((res, rej) => {
+  if (!navigator.geolocation) return rej(Error('This browser cannot give a location.'));
+  navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude }),
+    () => rej(Error('Your location is needed for directions. Allow location for this site and try again.')),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
+});
+/** Search, let the driver confirm which place is meant, then route there and start. */
+async function choosePlace(text) {
+  const fail = e => { $('setupError').textContent = e.message; $('places').replaceChildren(); $('go').disabled = false; };
+  $('setupError').textContent = '';
+  $('places').textContent = 'Searching…';
+  $('go').disabled = true;
+  try {
+    const places = await findPlaces(text, await position());
+    $('go').disabled = false;
+    if (!places.length) throw Error(`Nothing found for “${text}”. Try adding the town.`);
+    $('places').replaceChildren(...places.map(p => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.textContent = p.name;
+      b.onclick = async () => {
+        b.disabled = true; b.textContent = 'Finding the way…';
+        try {
+          guide = new Guide(await findRoute(await position(), p), p);
+          $('places').replaceChildren();
+          await start();
+          if (run) { sayTurn(guide.first); showTurn(); } else guide = null;
+        } catch (e) { guide = null; fail(e); }
+      };
+      li.append(b);
+      return li;
+    }));
+    $('places').querySelector('button').focus();
+  } catch (e) { fail(e); }
 }
 function startIfReturning() {
   const at = Number(sessionStorage.startOnReturn);
@@ -292,7 +403,7 @@ async function download(c) {
 }
 
 $('start').onclick = () => start();
-$('stop').onclick = stop;
+$('stop').onclick = () => { guide = null; stop(); };
 $('keep').onclick = () => run?.recorder?.keepCurrent().then(() => showAlert('Clip kept'), e => showAlert(e.message));
 $('limit').onclick = () => setLimit(null);
 $('player').querySelector('button').onclick = () => $('player').close();

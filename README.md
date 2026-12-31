@@ -32,3 +32,9 @@ Android Auto is connected. Switch back to the page and watching starts. Home and
 - `docs/app.js` screen, speech, GPS; `clips.js` recording and storage; `worker.js` keeps detection off the screen thread
 - `training/` rebuilds `docs/model.bin` from the public GTSRB and GTSDB sign datasets
 - `npm test` runs the checks
+
+## Directions
+
+Turns over the camera view use OpenStreetMap data through [Stadia Maps](https://stadiamaps.com/) (`docs/services.json`).
+It works on `localhost` as is. A public site must be registered: free Stadia Maps account > Manage Properties >
+add the domain. The free plan does not allow commercial use. No live traffic is included.

@@ -15,7 +15,8 @@ details { margin-top: 1rem; background: var(--panel); border-radius: 10px; paddi
 summary { cursor: pointer; font-weight: 600; }
 label { display: flex; justify-content: space-between; align-items: center; min-height: 48px; gap: 1rem; }
 input[type=number] { width: 5rem; font: inherit; padding: .4rem; border-radius: 6px; border: 1px solid #46535f; background: var(--bg); color: var(--text); }
-input[type=text] { flex: 1; min-width: 0; max-width: 20rem; min-height: 44px; font: inherit; padding: .4rem .7rem; border-radius: 6px; border: 1px solid #46535f; background: var(--bg); color: var(--text); }
+input[type=text], input[type=password] { flex: 1; min-width: 0; max-width: 20rem; min-height: 44px; font: inherit; padding: .4rem .7rem; border-radius: 6px; border: 1px solid #46535f; background: var(--bg); color: var(--text); }
+#link { padding: .8rem 0; margin: .4rem 0; border-block: 1px solid #2b3540; } #link input { width: 100%; max-width: none; margin-bottom: .6rem; } #link p { margin: .4rem 0; }
 #navForm { margin-bottom: .75rem; } #navForm label { min-height: 0; } #destination { width: 100%; max-width: none; min-height: 48px; margin: .3rem 0 .75rem; }
 .row { display: flex; flex-wrap: wrap; gap: .6rem; }
 input[type=checkbox] { width: 24px; height: 24px; }

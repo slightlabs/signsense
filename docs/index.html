@@ -37,6 +37,17 @@
     <label>Work address <input id="work" type="text" autocomplete="off"></label>
     <label>Warn when over the limit by <span><input id="tolerance" type="number" min="0" max="20" inputmode="numeric"> km/h</span></label>
     <label>Storage for recordings <span><input id="storage" type="number" min="0.2" max="64" step="0.1" inputmode="decimal"> GB</span></label>
+    <div id="link">
+      <b>Stadia Maps</b> <span id="linkState"></span>
+      <div id="linkForm">
+        <p class="note">Needed for SignSense directions. In your <a href="https://client.stadiamaps.com/" target="_blank" rel="noopener">Stadia Maps account</a>,
+          open Manage Properties, then Authentication Configuration, and copy your API key. It is stored only in this browser.</p>
+        <input id="stadiaKey" type="password" placeholder="Paste your API key" aria-label="Stadia Maps API key" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" id="linkKey">Link and test</button>
+      </div>
+      <button type="button" id="unlinkKey">Remove key</button>
+      <p id="linkMessage" role="status"></p>
+    </div>
     <label>Draw the turn on the road (experimental) <input id="arrow" type="checkbox"></label>
     <label>Horizon in the camera view <input id="horizon" type="range" min="30" max="70"></label>
     <label>Record video <input id="record" type="checkbox"></label>

@@ -37,6 +37,21 @@ const scenarios = {
     await ev(`document.getElementById('start').click()`); await sleep(8000);
     assert.ok((await ev('said')).includes('Speed limit 50'));
   },
+  async key({ ev }) {
+    // The service is faked here: only 'good-key' is accepted, and every address used is recorded.
+    await ev(`window.urls=[];const real=fetch;window.fetch=(u,o)=>{u=String(u);if(!u.includes('stadiamaps'))return real(u,o);urls.push(u);
+      return Promise.resolve(new URL(u).searchParams.get('api_key')==='good-key'?Response.json({features:[]}):new Response('{}',{status:401}))};window.confirm=()=>true`);
+    const link = async k => { await ev(`(()=>{document.getElementById('settings').open=true;document.getElementById('stadiaKey').value=${JSON.stringify(k)};document.getElementById('linkKey').click()})()`); await sleep(500); };
+    const seen = () => ev(`[document.getElementById('linkState').innerText,document.getElementById('linkMessage').textContent,document.getElementById('directions').value,localStorage.stadiaKey||'']`);
+    await link('bad-key'); let s = await seen();
+    assert.match(s[1], /did not accept/); assert.equal(s[3], '', 'a refused key is not kept');
+    await link('  good-key '); s = await seen();
+    assert.match(s[0], /linked ✓/); assert.deepEqual(s.slice(2), ['signsense', 'good-key']);
+    await ev(`(()=>{document.getElementById('destination').value='Nowhere';document.getElementById('go').click()})()`); await sleep(800);
+    assert.equal(new URL(await ev('urls.at(-1)')).searchParams.get('api_key'), 'good-key');
+    await ev(`document.getElementById('unlinkKey').click()`); s = await seen();
+    assert.match(s[0], /not linked/); assert.deepEqual(s.slice(2), ['google', '']);
+  },
   async directions({ ev, st, gps }) {
     const trip = await ev(`import('./directions.js').then(d=>d.findRoute({lat:-41.2790,lon:174.7803},{lat:-41.3272,lon:174.8076}))`);
     const g = new Guide(trip, {}), at = m => { const i = Math.max(1, g.pts.findIndex(p => p.d >= m)), a = g.pts[i - 1], b = g.pts[i], t = b.d > a.d ? (m - a.d) / (b.d - a.d) : 0; return { lat: a.lat + t * (b.lat - a.lat), lon: a.lon + t * (b.lon - a.lon) }; };

@@ -2,7 +2,7 @@ import { SignTracker, SpeedMonitor, isLimit } from './tracker.js';
 import { ClipRecorder, listClips, getVideo, deleteClip, setKept } from './clips.js';
 import { mapsUrl } from './nav.js';
 import { Guide, project, shownDistance } from './guide.js';
-import { findPlaces, findRoute } from './directions.js';
+import { findPlaces, findRoute, linkedKey, linkKey, unlinkKey } from './directions.js';
 
 const $ = id => document.getElementById(id);
 const LABEL = { stop: 'Stop sign', giveway: 'Give way', noentry: 'No entry' };
@@ -25,6 +25,38 @@ for (const key of Object.keys(defaults)) {
     localStorage.settings = JSON.stringify(settings);
   });
 }
+
+// ---- the driver's own Stadia Maps key ----
+function setDirections(value) {
+  $('directions').value = value;
+  $('directions').dispatchEvent(new Event('change'));
+}
+function showLink(message = '') {
+  const on = !!linkedKey();
+  $('linkState').textContent = on ? '· linked ✓' : '· not linked';
+  $('linkForm').hidden = on;
+  $('unlinkKey').hidden = !on;
+  $('linkMessage').textContent = message;
+}
+$('linkKey').onclick = async () => {
+  const key = $('stadiaKey').value.trim();
+  if (!key) return $('stadiaKey').focus();
+  $('linkKey').disabled = true;
+  $('linkMessage').textContent = 'Testing the key…';
+  try {
+    await linkKey(key);
+    $('stadiaKey').value = '';
+    setDirections('signsense');
+    showLink('It works. Directions are now set to SignSense.');
+  } catch (e) { $('linkMessage').textContent = e.message; }
+  $('linkKey').disabled = false;
+};
+$('unlinkKey').onclick = () => {
+  if (!confirm('Remove your Stadia Maps key from this phone?')) return;
+  unlinkKey(); setDirections('google');
+  showLink('Key removed. Directions are set to Google Maps.');
+};
+showLink();
 
 // ---- speech ----
 function say(text, urgent = false) {

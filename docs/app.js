@@ -1,5 +1,5 @@
 import { SignTracker, SpeedMonitor, isLimit } from './tracker.js';
-import { ClipRecorder, listClips, getVideo, deleteClip, setKept } from './clips.js';
+import { ClipRecorder, listClips, getVideo, deleteClip, setKept, LEAD_MS } from './clips.js';
 import { mapsUrl } from './nav.js';
 import { Guide, project, shownDistance } from './guide.js';
 import { findPlaces, findRoute, config, linkedKey, linkKey, unlinkKey } from './directions.js';
@@ -207,7 +207,8 @@ function announce(cls) {
     const limit = Number(cls);
     if (limit !== run.speed.limit) { say(`Speed limit ${limit}`); showAlert(`Speed limit ${limit}`); }
     setLimit(limit);
-  } else { say(SPOKEN[cls], true); showAlert(LABEL[cls]); }
+    run.last = { text: `Speed limit ${limit}`, at: Date.now() };
+  } else { say(SPOKEN[cls], true); showAlert(LABEL[cls]); run.last = { text: LABEL[cls], at: Date.now() }; }
 }
 
 function setLimit(limit) {
@@ -308,12 +309,14 @@ function showTurn() {
 
 // ---- map ----
 let routeMap = null, mapOpening = false;
+const tooSmall = matchMedia('(max-width: 640px) and (max-height: 480px)'); // half a screen beside another app: camera only
+tooSmall.onchange = () => updateMap();
 function closeMap() { routeMap?.close(); routeMap = null; }
 /** Shows the map when there is something to show, and moves it to a new GPS position if given. */
 async function updateMap(c) {
-  const r = run, on = !!r && settings.showMap && !!(guide || linkedKey());
+  const r = run, can = !!r && !tooSmall.matches && !!(guide || linkedKey()), on = can && settings.showMap;
   $('drive').classList.toggle('split', on);
-  $('mapToggle').hidden = !r || !(guide || linkedKey());
+  $('mapToggle').hidden = !can;
   if (!on) { closeMap(); if (r) delete r.notes.map; return; }
   if (c) r.coords = c;
   if (!routeMap) {
@@ -321,7 +324,7 @@ async function updateMap(c) {
     mapOpening = true;
     const style = await config().then(s => s.map, () => null);
     mapOpening = false;
-    if (run !== r || !style || !settings.showMap) return;
+    if (run !== r || !style || !settings.showMap || tooSmall.matches) return;
     $('mapNote').textContent = r.coords ? 'Loading map…' : 'Waiting for GPS…';
     routeMap = new RouteMap($('map'), style, problem => {
       if (problem) { r.notes.map = problem; $('mapNote').textContent = problem; } else { delete r.notes.map; $('mapNote').textContent = ''; }
@@ -447,7 +450,13 @@ async function showClips() {
     const li = document.createElement('li'), name = document.createElement('span');
     name.textContent = `${new Date(c.id).toLocaleString('en-NZ')} · ${Math.round(c.ms / 1000)} s · ${(c.size / 1e6).toFixed(1)} MB${c.kept ? ' · kept' : ''}`;
     const button = (text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; return b; };
-    li.append(name,
+    const marks = (c.marks || []).map(m => {
+      const about = document.createElement('small');
+      about.textContent = `Mistake at ${m.second} s · limit shown ${m.limit ?? 'none'}${m.last ? ` · last sign read: ${m.last}, ${m.lastAgo} s before` : ''}`;
+      name.append(about);
+      return button('Show mistake', () => play(c, Math.max(0, m.second - LEAD_MS / 1000)));
+    });
+    li.append(name, ...marks,
       button('Play', () => play(c)),
       button('Save', () => download(c)),
       button(c.kept ? 'Unkeep' : 'Keep', async () => { await setKept(c, !c.kept); showClips(); }),
@@ -456,15 +465,19 @@ async function showClips() {
   }));
   if (!clips.length) ul.textContent = 'No recordings yet.';
 }
-async function play(c) {
+async function play(c, second = 0) {
   const d = $('player'), v = d.querySelector('video'), url = URL.createObjectURL(await getVideo(c.id));
-  v.src = url; d.showModal(); v.play().catch(() => {});
+  v.src = url; d.showModal();
+  if (second) v.addEventListener('loadedmetadata', () => { v.currentTime = second; }, { once: true });
+  v.play().catch(() => {});
   d.onclose = () => { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); };
 }
 async function download(c) {
   const a = document.createElement('a'), url = URL.createObjectURL(await getVideo(c.id));
   a.href = url;
-  a.download = `drive-${new Date(c.id).toISOString().slice(0, 19).replace(/:/g, '-')}.${c.type.includes('mp4') ? 'mp4' : 'webm'}`;
+  // The marked moments go in the name, so they are not lost once the clip leaves the phone.
+  const marks = (c.marks || []).map(m => `-mistake-${m.second}s-showed-${m.limit ?? 'none'}`).slice(0, 4).join('');
+  a.download = `drive-${new Date(c.id).toISOString().slice(0, 19).replace(/:/g, '-')}${marks}.${c.type.includes('mp4') ? 'mp4' : 'webm'}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
@@ -477,6 +490,14 @@ $('mapToggle').onclick = () => {
   updateMap();
 };
 $('keep').onclick = () => run?.recorder?.keepCurrent().then(() => showAlert('Clip kept'), e => showAlert(e.message));
+$('mistake').onclick = async () => {
+  const r = run;
+  if (!r || Date.now() - (r.markedAt || 0) < 2000) return; // a double tap is one mistake
+  if (!r.recorder || r.notes.rec) return showAlert('Not recording, so nothing was marked');
+  r.markedAt = Date.now();
+  const last = r.last && { last: r.last.text, lastAgo: Math.round((r.markedAt - r.last.at) / 1000) };
+  try { await r.recorder.markMistake({ limit: r.speed.limit, ...last }); showAlert('Mistake marked'); } catch (e) { showAlert(e.message); }
+};
 $('limit').onclick = () => setLimit(null);
 $('player').querySelector('button').onclick = () => $('player').close();
 showClips();

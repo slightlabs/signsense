@@ -13,6 +13,11 @@ Open the printed `https://` address on a phone on the same Wi-Fi and accept the 
 This is for testing at home. For driving, put the `docs/` folder on any HTTPS host: with a trusted
 certificate the page also works offline after the first visit.
 
+## Reporting mistakes
+
+Press Mistake (best left to a passenger) when a sign is missed or read wrongly. The clip is kept and listed with the moment
+marked, and a saved clip has it in its name, such as `drive-…-mistake-34s-showed-50.mp4`. Nothing is sent anywhere.
+
 ## With Google Maps
 
 Enter a destination and press Navigate: Google Maps opens with driving directions, on the car screen when

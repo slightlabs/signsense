@@ -47,7 +47,8 @@ input[type=range] { flex: 1; max-width: 14rem; } a { color: var(--accent); }
 nav { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; display: flex; gap: 12px; }
 #clips { list-style: none; padding: 0; }
 #clips li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .7rem 0; border-top: 1px solid #2b3540; }
-#clips span { flex: 1 1 11rem; }
+#clips span { flex: 1 1 11rem; } #clips small { display: block; color: var(--accent); }
+#mistake { background: #8a5a00; }
 dialog { border: 0; border-radius: 12px; background: var(--panel); padding: 12px; max-width: 95vw; }
 dialog video { display: block; max-width: 100%; max-height: 70vh; margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { #alert { transition: none; } }
@@ -59,7 +60,7 @@ dialog video { display: block; max-width: 100%; max-height: 70vh; margin-bottom:
   #turnIcon { font-size: 38px; } #turnDistance { font-size: 24px; } #turnText { font-size: 15px; }
   #alert { bottom: 106px; width: max-content; max-width: calc(100% - 20px); padding: 8px 18px; font-size: 24px; }
   #status { left: calc(var(--cl) + 10px); bottom: 66px; max-width: calc(100% - 20px); font-size: 13px; } #status.bad { font-size: 16px; }
-  nav { right: 10px; bottom: 10px; }
+  nav { right: 10px; bottom: 10px; gap: 8px; } nav button { padding: .6rem .8rem; }
 }
 
 /* Map beside the camera view */
@@ -76,12 +77,10 @@ dialog video { display: block; max-width: 100%; max-height: 70vh; margin-bottom:
   #drive.split #alert { left: 74%; bottom: 112px; max-width: 48%; width: max-content; font-size: 26px; padding: 8px 18px; }
   #drive.split #limit { width: 96px; height: 96px; border-width: 15px; } #drive.split #limit b { font-size: 36px; }
   #drive.split #speed b { font-size: 48px; }
+  #drive.split nav { right: 10px; gap: 8px; } #drive.split nav button { padding: .6rem .8rem; }
   #drive.split #status { left: calc(48% + 12px); bottom: 70px; max-width: calc(52% - 24px); font-size: 13px; }
 }
 @media (orientation: portrait) {
   #drive.split { --ct: 50%; } #drive.split #map { width: 100%; height: 50%; }
   #drive.split #turn { top: 10px; }
 }
-/* Too small for both, such as half a screen beside another app: camera only */
-@media (max-width: 640px) and (max-height: 480px) { #drive.split { --cl: 0px; --ct: 0px; } #drive.split #map { display: none; }
-  #drive.split #video, #drive.split #overlay { width: 100%; } }

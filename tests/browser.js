@@ -81,6 +81,36 @@ const scenarios = {
     for (let i = 13; i < 18; i++) { await gps(at(start + i * 11), 11); await sleep(1000); }
     s = await seen(); assert.ok(s.canvas && s.note === '', `map recovers: ${JSON.stringify(s)}`);
   },
+  async mistake({ ev, cdp, shot }) {
+    // Short clips here: a tap just after a new clip begins must keep and mark the one before it too, but not older ones.
+    const clips = await ev(`(async()=>{const {ClipRecorder,listClips,deleteClip}=await import('./clips.js');
+      const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');const t=setInterval(()=>{g.fillStyle='hsl('+Date.now()%360+',50%,50%)';g.fillRect(0,0,64,64)},50);
+      const r=new ClipRecorder(c.captureStream(20),{clipMs:14000,maxBytes:1e9,onSaved(){},onError(e){throw e}});r.start();
+      await new Promise(f=>setTimeout(f,29500));await r.markMistake({limit:null});await r.stop();clearInterval(t);
+      const l=(await listClips()).map(c=>[c.kept,c.marks.map(m=>m.second)]);for(const c of await listClips())await deleteClip(c.id);return l})()`);
+    assert.deepEqual(clips.map(c => c[0]), [true, true, false], JSON.stringify(clips)); assert.equal(clips[1][1][0], 14);
+    await ev(`localStorage.stadiaKey='x'`); // shows the Map button too, the most crowded case
+    await ev(`document.getElementById('start').click()`); await sleep(16000);
+    await ev(`(()=>{const b=document.getElementById('mistake');b.click();b.click()})()`); await sleep(500);
+    assert.equal(await ev(`document.getElementById('alert').textContent`), 'Mistake marked');
+    for (const [width, height] of [[800, 360], [360, 740], [390, 380]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true }); await sleep(700);
+      const box = await ev(`(()=>{const q=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};return {split:document.getElementById('drive').classList.contains('split'),alert:q('#alert'),nav:q('nav'),video:q('#video'),status:q('#status'),tall:Math.max(...[...document.querySelectorAll('nav button')].map(b=>b.offsetHeight))}})()`);
+      assert.ok(box.nav[0] >= box.video[0] && box.nav[2] <= width && box.status[3] <= box.nav[1] && box.tall < 60, `buttons fit ${width}x${height}: ${JSON.stringify(box)}`);
+      assert.equal(box.split, height !== 380);
+      if (!box.split) assert.ok(Math.abs(box.alert[0] + box.alert[2] - width) < 4, 'warning centred');
+      await shot(`mistake_${width}`);
+    }
+    await ev(`document.getElementById('stop').click()`); await sleep(1500);
+    const text = await ev(`document.getElementById('clips').innerText`);
+    assert.match(text, /kept/); assert.equal(text.match(/Mistake at 1\d s · limit shown 50 · last sign read: Speed limit 50/g)?.length, 1, text);
+    await ev(`(()=>{HTMLAnchorElement.prototype.click=function(){window.savedAs=this.download};[...document.querySelectorAll('#clips button')].find(b=>b.textContent==='Save').click()})()`); await sleep(500);
+    assert.match(await ev('savedAs'), /^drive-.*-mistake-1\ds-showed-50\.(mp4|webm)$/);
+    await ev(`[...document.querySelectorAll('#clips button')].find(b=>b.textContent==='Show mistake').click()`); await sleep(1500);
+    const at = await ev(`document.querySelector('#player video').currentTime`);
+    assert.ok(at > 3.5 && at < 10, `plays from 12 s before the tap: ${at}`);
+    await shot('mistake_list');
+  },
   async directions({ ev, st, gps }) {
     const trip = await ev(`import('./directions.js').then(d=>d.findRoute({lat:-41.2790,lon:174.7803},{lat:-41.3272,lon:174.8076}))`);
     const g = new Guide(trip, {}), at = m => { const i = Math.max(1, g.pts.findIndex(p => p.d >= m)), a = g.pts[i - 1], b = g.pts[i], t = b.d > a.d ? (m - a.d) / (b.d - a.d) : 0; return { lat: a.lat + t * (b.lat - a.lat), lon: a.lon + t * (b.lon - a.lon) }; };

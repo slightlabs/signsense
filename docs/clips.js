@@ -26,6 +26,12 @@ export const getVideo = id => tx('readonly', (m, v) => v.get(id));
 export const deleteClip = id => tx('readwrite', (m, v) => { m.delete(id); v.delete(id); });
 export const setKept = (clip, kept) => tx('readwrite', m => m.put({ ...clip, kept }));
 
+/** People tap after the sign has gone by, so what matters is in the seconds before a mark. */
+export const LEAD_MS = 12000;
+/** The marks that concern a clip, with the second in the clip at which each was made (its end, if made just after it). */
+export const marksIn = (marks, id, ms) => marks.filter(m => m.at >= id && m.at < id + ms + LEAD_MS)
+  .map(m => ({ ...m, second: Math.round(Math.min(m.at - id, ms) / 1000) }));
+
 export async function addClip(meta, blob, maxBytes) {
   await makeRoom(blob.size, maxBytes);
   await tx('readwrite', (m, v) => { m.put({ ...meta, size: blob.size, type: blob.type }); v.put(blob, meta.id); });
@@ -48,6 +54,7 @@ export class ClipRecorder {
   constructor(stream, { clipMs = 60000, maxBytes, onSaved, onError }) {
     Object.assign(this, { stream, clipMs, maxBytes, onSaved, onError });
     this.keepUntil = 0;
+    this.marks = [];
     this.saving = Promise.resolve();
     this.mime = ['video/mp4;codecs=avc1.42E01F', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
       .find(t => MediaRecorder.isTypeSupported(t));
@@ -61,12 +68,13 @@ export class ClipRecorder {
     rec.onstop = () => {
       const blob = new Blob(parts, { type: (this.mime || 'video/webm').split(';')[0] });
       if (!blob.size) return;
-      const meta = { id, ms: Date.now() - id, kept: this.keepUntil >= id };
+      const ms = Date.now() - id, marks = marksIn(this.marks, id, ms);
+      const meta = { id, ms, kept: this.keepUntil >= id || marks.length > 0, marks };
       this.saving = this.saving.then(() => addClip(meta, blob, this.maxBytes)).then(this.onSaved, this.onError);
     };
     rec.start();
     const old = this.rec;
-    this.rec = rec;
+    this.rec = rec; this.clipId = id;
     if (old?.state === 'recording') old.stop(); // new one is already running, so no gap
     this.timer = setTimeout(() => this.active && this.#next(), this.clipMs);
   }
@@ -75,6 +83,17 @@ export class ClipRecorder {
     this.keepUntil = Date.now();
     const [last] = await listClips();
     if (last && Date.now() - last.id < 2.5 * this.clipMs) await setKept(last, true);
+  }
+  /** Mark this moment as a mistake and keep the clip, plus the one before it if this one has only just begun. */
+  async markMistake(details) {
+    const mark = { at: Date.now(), ...details };
+    this.marks.push(mark);
+    if (mark.at - this.clipId >= LEAD_MS) return;
+    await this.saving;
+    const last = (await listClips()).find(c => c.id < this.clipId);
+    if (!last || last.marks?.some(m => m.at === mark.at)) return;
+    const marks = marksIn([mark], last.id, last.ms);
+    if (marks.length) await tx('readwrite', m => m.put({ ...last, kept: true, marks: [...(last.marks || []), ...marks] }));
   }
   async stop() {
     this.active = false;

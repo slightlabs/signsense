@@ -30,8 +30,17 @@ Android Auto is connected. Switch back to the page and watching starts. Home and
 
 - `docs/detector.js` finds red shapes and runs the network; `tracker.js` decides what to announce
 - `docs/app.js` screen, speech, GPS; `clips.js` recording and storage; `worker.js` keeps detection off the screen thread
-- `training/` rebuilds `docs/model.bin` from the public GTSRB and GTSDB sign datasets
-- `npm test` runs the checks
+- `npm test` runs the quick checks; `npm run test:browser` drives the whole app in Chrome with a fake camera and GPS
+
+## Training
+
+Photos are kept outside this repository, in `~/signsense-data` (set `SIGNSENSE_DATA` to change it).
+
+- `training/rebuild.sh` downloads the public GTSRB and GTSDB photos, prepares them and retrains `docs/model.bin`
+- `node training/evaluate.js ~/signsense-data/scenes/labelled` scores 150 street scenes the model never saw
+- `training/nz_test.sh` scores official NZ designs pasted into street scenes. It and the browser tests need the drawings in
+  `nz-signs/`, named by class (`50_round.png`, `stop_.png`, `none_noleftturn.png`). They came from Wikimedia Commons
+  ("NZ road sign R1-1-50.svg" and similar) and are not included.
 
 ## Directions
 

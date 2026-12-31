@@ -1,0 +1,4 @@
+.cert/
+__pycache__/
+# small sample images from the GTSRB dataset; training/train.py writes it
+tests/reference.json

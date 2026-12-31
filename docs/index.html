@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>SignSense</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="setup">
+  <h1>SignSense</h1>
+  <p>Records the road and speaks up for stop, give way, no entry and speed limit signs.</p>
+  <ol>
+    <li>Enter where you are going and press Navigate. Google Maps opens and shows on the car screen through Android Auto.</li>
+    <li>Switch back to this page. The camera and sign warnings start by themselves.</li>
+    <li>Mount the phone sideways with a clear view of the road, and keep this page open.</li>
+  </ol>
+  <form id="navForm">
+    <label for="destination">Where to?</label>
+    <input id="destination" type="text" placeholder="Address or place" autocomplete="off" enterkeyhint="go">
+    <div class="row">
+      <button class="primary">Navigate</button>
+      <button type="button" id="goHome">Home</button>
+      <button type="button" id="goWork">Work</button>
+    </div>
+  </form>
+  <button id="start">Start without navigation</button>
+  <p id="setupError" class="error" role="alert"></p>
+  <details id="settings">
+    <summary>Settings</summary>
+    <label>Home address <input id="home" type="text" autocomplete="off"></label>
+    <label>Work address <input id="work" type="text" autocomplete="off"></label>
+    <label>Warn when over the limit by <span><input id="tolerance" type="number" min="0" max="20" inputmode="numeric"> km/h</span></label>
+    <label>Storage for recordings <span><input id="storage" type="number" min="0.2" max="64" step="0.1" inputmode="decimal"> GB</span></label>
+    <label>Record video <input id="record" type="checkbox"></label>
+    <label>Record sound in the car <input id="audio" type="checkbox"></label>
+  </details>
+  <p class="note">This is a driver aid. It misses signs and can misread them, so always follow the signs you see. Recordings stay on this phone. Your destination goes to Google Maps only when you press Navigate, Home or Work.</p>
+</section>
+
+<main id="drive" hidden>
+  <video id="video" playsinline muted></video>
+  <canvas id="overlay"></canvas>
+  <div id="limit" class="empty" role="button" tabindex="0" aria-label="Speed limit, tap to clear"><b>–</b></div>
+  <div id="speed"><b>–</b><small>km/h</small></div>
+  <div id="alert" role="status"></div>
+  <div id="status"></div>
+  <nav>
+    <button id="keep">Keep clip</button>
+    <button id="stop">Stop</button>
+  </nav>
+</main>
+
+<section id="library">
+  <h2>Recordings</h2>
+  <ul id="clips"></ul>
+</section>
+<dialog id="player"><video controls playsinline></video><button>Close</button></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
